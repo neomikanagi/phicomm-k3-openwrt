@@ -56,6 +56,14 @@ class RepositoryTests(unittest.TestCase):
         self.assertLess(prepare.index("./scripts/feeds install -a"), prepare.index("series_add_homeproxy"))
         self.assertLess(prepare.index("series_add_homeproxy"), prepare.index("make defconfig"))
 
+    def test_config_is_copied_after_feeds_are_installed(self):
+        # feeds update/install rewrite an existing .config and drop feed packages.
+        prepare = (ROOT / "scripts/prepare.sh").read_text()
+        copy = prepare.index('cp "$ROOT/config/k3.config" .config')
+        self.assertLess(prepare.index("./scripts/feeds install -a"), copy)
+        self.assertLess(prepare.index('series_add_homeproxy "$BUILD"'), copy)
+        self.assertLess(copy, prepare.index("make defconfig"))
+
     def test_required_config_and_negative_cases(self):
         config = (ROOT / "config/k3.config").read_text()
         proxy = (ROOT / "config/proxy").read_text().strip()

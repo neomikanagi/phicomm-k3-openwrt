@@ -45,7 +45,6 @@ cat > "$BUILD/files/etc/k3-sources.json" <<EOF
 }
 EOF
 
-cp "$ROOT/config/k3.config" "$BUILD/.config"
 (
     cd "$BUILD"
     ./scripts/feeds update -a
@@ -53,6 +52,9 @@ cp "$ROOT/config/k3.config" "$BUILD/.config"
     if [[ $PROXY == homeproxy ]]; then
         series_add_homeproxy "$BUILD"
     fi
+    # Only now: feeds rewrite an existing .config and drop symbols of feed
+    # packages that are not installed yet (all of LuCI, sing-box, PassWall2).
+    cp "$ROOT/config/k3.config" .config
     "$ROOT/scripts/patch-wifi-firmware.sh" package/firmware/linux-firmware/broadcom.mk
     make defconfig
     "$ROOT/scripts/validate-config.sh" .config
