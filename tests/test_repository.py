@@ -56,6 +56,17 @@ class RepositoryTests(unittest.TestCase):
         self.assertLess(prepare.index("./scripts/feeds install -a"), prepare.index("series_add_homeproxy"))
         self.assertLess(prepare.index("series_add_homeproxy"), prepare.index("make defconfig"))
 
+    def test_scripts_called_directly_are_executable(self):
+        import os
+        prepare = (ROOT / "scripts/prepare.sh").read_text()
+        for script in ("passwall2-feeds.sh", "patch-wifi-firmware.sh", "validate-config.sh"):
+            self.assertIn(f'"$ROOT/scripts/{script}"', prepare)
+            self.assertTrue(os.access(ROOT / "scripts" / script, os.X_OK), script)
+        mode = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", "scripts/passwall2-feeds.sh"],
+                              capture_output=True, text=True).stdout.split(" ")[0]
+        if mode:
+            self.assertEqual(mode, "100755")
+
     def test_config_is_copied_after_feeds_are_installed(self):
         # feeds update/install rewrite an existing .config and drop feed packages.
         prepare = (ROOT / "scripts/prepare.sh").read_text()
