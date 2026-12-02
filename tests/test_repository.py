@@ -10,16 +10,51 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RepositoryTests(unittest.TestCase):
-    def test_follows_the_stable_line_instead_of_a_pin(self):
+    def test_follows_the_newest_stable_release_instead_of_a_pin(self):
         lib = (ROOT / "scripts/series-lib.sh").read_text()
         prepare = (ROOT / "scripts/prepare.sh").read_text()
-        self.assertIn("SERIES_LINE='v25.12.'", lib)
+        self.assertIn("SERIES_LINE=${OPENWRT_SERIES:-}", lib)
+        code = "\n".join(line for line in lib.splitlines() if not line.lstrip().startswith("#"))
+        self.assertNotRegex(code, r"v2[0-9]\.[0-9]{2}")
         self.assertIn("series_latest_tag", prepare)
         self.assertNotIn("sources.lock.json", prepare)
         self.assertFalse((ROOT / "sources.lock.json").exists())
         proxy = (ROOT / "config/proxy").read_text().strip()
         self.assertIn(proxy, ("homeproxy", "passwall2"))
         self.assertRegex((ROOT / "config/wifi-firmware.sha256").read_text().strip(), r"^[a-f0-9]{64}$")
+
+    def test_latest_tag_picks_a_new_series_skips_rc_and_honours_a_hold(self):
+        tags = ["v24.10.8", "v25.12.6", "v25.12.10", "v26.06.0-rc1", "v26.06.0", "v26.06.1-rc1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "git"
+            fake.write_text(
+                "#!/bin/sh\n"
+                'pat=$(eval echo "\\${$#}"); pfx=${pat%\\*}\n'
+                f"for t in {' '.join(tags)}; do\n"
+                '  case $t in "$pfx"*) printf "x\\trefs/tags/%s\\n" "$t";; esac\n'
+                "done\n")
+            fake.chmod(0o755)
+            def latest(series="", env=None):
+                script = f'. "{ROOT}/scripts/series-lib.sh"; series_latest_tag url "{series}"'
+                environ = {"PATH": f"{tmp}:/usr/bin:/bin", **(env or {})}
+                return subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                      env=environ, check=True).stdout.strip()
+            self.assertEqual(latest(), "v26.06.0")
+            self.assertEqual(latest("v25.12"), "v25.12.10")
+            self.assertEqual(latest("v27.01"), "")
+            held = subprocess.run(
+                ["bash", "-c", f'. "{ROOT}/scripts/series-lib.sh"; series_latest_tag url "$SERIES_LINE"'],
+                capture_output=True, text=True, check=True,
+                env={"PATH": f"{tmp}:/usr/bin:/bin", "OPENWRT_SERIES": "v25.12"}).stdout.strip()
+            self.assertEqual(held, "v25.12.10")
+
+    def test_homeproxy_comes_from_its_own_repository(self):
+        prepare = (ROOT / "scripts/prepare.sh").read_text()
+        lib = (ROOT / "scripts/series-lib.sh").read_text()
+        self.assertIn("https://github.com/immortalwrt/homeproxy.git", lib)
+        self.assertIn('series_add_homeproxy "$BUILD"', prepare)
+        self.assertLess(prepare.index("./scripts/feeds install -a"), prepare.index("series_add_homeproxy"))
+        self.assertLess(prepare.index("series_add_homeproxy"), prepare.index("make defconfig"))
 
     def test_required_config_and_negative_cases(self):
         config = (ROOT / "config/k3.config").read_text()
@@ -119,11 +154,12 @@ class RepositoryTests(unittest.TestCase):
         self.assertNotIn("uci set wireless", firstboot)
         self.assertIn("adguardhome.config.memlimit='104857600'", firstboot)
         self.assertNotIn("adguardhome.config.memlimit='100'", firstboot)
-        proxy = (ROOT / "config/proxy").read_text().strip()
-        if proxy == "passwall2":
-            self.assertIn("global[0].enabled='0'", firstboot)
-        else:
-            self.assertIn("homeproxy.config.enabled='0'", firstboot)
+        self.assertIn("global[0].enabled='0'", firstboot)
+        # HomeProxy idles on main_node=nil; disabling its service breaks it after a reboot.
+        self.assertNotIn("homeproxy disable", firstboot)
+        # Never switch AdGuard off once series-adguard moved dnsmasq to 5053.
+        self.assertIn("dhcp.@dnsmasq[0].port)\" != 5053", firstboot)
+        self.assertIn("passwall2.@global[0].enabled)\" != 1", firstboot)
 
     def test_firstboot_does_not_reset_retained_user_configuration(self):
         script = (ROOT / "files/etc/uci-defaults/99-k3").read_text()

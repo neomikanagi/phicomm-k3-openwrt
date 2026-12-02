@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Clone the newest official v25.12.x tag and apply this device's config.
+# Clone the newest official OpenWrt release and apply this device's config.
 # Usage: prepare.sh /absolute/build/directory
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 BUILD=${1:?Usage: prepare.sh /absolute/build/directory}
 [[ $BUILD = /* ]] || { echo "Build directory must be absolute" >&2; exit 1; }
-# shellcheck source=series-lib.sh
+# shellcheck source-path=SCRIPTDIR source=series-lib.sh
 . "$ROOT/scripts/series-lib.sh"
 
 PROXY=$(tr -d '[:space:]' < "$ROOT/config/proxy")
@@ -16,7 +16,7 @@ case $PROXY in
 esac
 
 TAG=$(series_latest_tag https://github.com/openwrt/openwrt.git "$SERIES_LINE")
-[[ -n $TAG ]] || { echo "No official ${SERIES_LINE}* tag" >&2; exit 1; }
+[[ -n $TAG ]] || { echo "No official ${SERIES_LINE:-stable} tag" >&2; exit 1; }
 COMMIT=$(series_clone https://github.com/openwrt/openwrt.git "$TAG" "$BUILD")
 printf '%s %s\n' "$TAG" "$COMMIT" > "$BUILD/.series-openwrt"
 echo "OpenWrt $TAG $COMMIT"
@@ -50,6 +50,9 @@ cp "$ROOT/config/k3.config" "$BUILD/.config"
     cd "$BUILD"
     ./scripts/feeds update -a
     ./scripts/feeds install -a
+    if [[ $PROXY == homeproxy ]]; then
+        series_add_homeproxy "$BUILD"
+    fi
     "$ROOT/scripts/patch-wifi-firmware.sh" package/firmware/linux-firmware/broadcom.mk
     make defconfig
     "$ROOT/scripts/validate-config.sh" .config

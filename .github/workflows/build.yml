@@ -42,6 +42,7 @@ jobs:
       GOMAXPROCS: '2'
       GOMEMLIMIT: 2GiB
       TZ: UTC
+      OPENWRT_SERIES: ${{ vars.OPENWRT_SERIES }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Prepare runner
@@ -55,7 +56,7 @@ jobs:
             autoconf automake libtool pkgconf time
           sudo chown "$USER:$USER" /mnt
           df -h /mnt
-      - name: Fetch the newest v25.12 release and prepare K3
+      - name: Fetch the newest OpenWrt release and prepare K3
         run: bash scripts/prepare.sh "$BUILD" 2>&1 | tee prepare.log
       - name: Record the resolved version
         run: |
