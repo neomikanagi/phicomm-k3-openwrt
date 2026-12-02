@@ -1,0 +1,21 @@
+name: Build passwall2
+
+# GitHub runs schedules only on the default branch. This starts the passwall2
+# branch's own build. That release is not marked Latest.
+
+on:
+  schedule:
+    - cron: "30 2 1 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the passwall2 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --repo "${GITHUB_REPOSITORY}" --ref passwall2

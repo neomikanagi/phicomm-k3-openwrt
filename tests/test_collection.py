@@ -1,6 +1,5 @@
 """Exercise collection with synthetic rootfs/TRX fixtures, NOT a real firmware test."""
 import hashlib
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -9,6 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = re.findall(r'^CONFIG_PACKAGE_([^_=]+)=y$', (ROOT / 'config/k3.config').read_text(), re.M)
+PROXY = (ROOT / 'config/proxy').read_text().strip()
 
 
 class CollectionTests(unittest.TestCase):
@@ -20,15 +20,14 @@ class CollectionTests(unittest.TestCase):
         self.target = self.build / 'bin/targets/bcm53xx/generic'
         self.target.mkdir(parents=True)
         self.out = self.base / 'output'
+        self.version = '25.12.6'
+        (self.build / '.series-openwrt').write_text(f'v{self.version} abcdef\n')
         for repo in (self.build, self.build / 'feeds/packages'):
             repo.mkdir(parents=True, exist_ok=True)
             subprocess.run(['git', 'init', '-q', str(repo)], check=True)
             subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c',
                             'user.email=test@invalid.example', 'commit', '-q',
                             '--allow-empty', '-m', 'fixture'], check=True)
-        self.lock = json.loads((ROOT / 'sources.lock.json').read_text())
-        self.version = self.lock['openwrt']['version']
-        # No version in upstream build filename: this differs from release server naming.
         self.image_name = 'openwrt-bcm53xx-generic-phicomm_k3-squashfs.trx'
         (self.target / self.image_name).write_bytes(b'HDR0' + b'fixture' * 20)
         self.metadata = {
@@ -41,28 +40,39 @@ class CollectionTests(unittest.TestCase):
         self.manifest = self.target / 'openwrt-bcm53xx-generic.manifest'
         self.manifest.write_text(''.join(p + ' - 1\n' for p in PACKAGES))
         rootfs = self.build / 'build_dir/target-arm_cortex-a9_musl_eabi/root-bcm53xx'
-        for relative in (
-            'usr/bin/AdGuardHome', 'usr/bin/xray', 'usr/sbin/k3-adguard', 'usr/sbin/k3-check',
-            'usr/sbin/usbmuxd', 'usr/share/k3/adguard-config.lua', 'etc/uci-defaults/99-k3',
-            'etc/k3-sources.json', 'lib/firmware/brcm/brcmfmac4366c-pcie.bin'
-        ):
+        relatives = [
+            'usr/sbin/k3-check', 'usr/sbin/usbmuxd', 'etc/uci-defaults/99-k3',
+            'etc/k3-sources.json', 'lib/firmware/brcm/brcmfmac4366c-pcie.bin',
+        ]
+        if PROXY == 'passwall2':
+            relatives += [
+                'usr/bin/AdGuardHome', 'usr/bin/xray', 'usr/sbin/series-adguard',
+                'usr/share/openwrt-series/adguard-config.lua',
+            ]
+        else:
+            relatives.append('usr/bin/sing-box')
+        for relative in relatives:
             path = rootfs / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('fixture')
         self.blob = rootfs / 'lib/firmware/brcm/brcmfmac4366c-pcie.bin'
         (self.build / '.config').write_text('fixture\n')
         (self.build / 'feeds.conf').write_text('fixture\n')
-        # collect.sh hashes the blob against the lock file; use a throwaway lock next to a copy.
+        sources = self.build / 'files/etc'
+        sources.mkdir(parents=True)
+        (sources / 'k3-sources.json').write_text('{}\n')
         self.repo = self.base / 'repo'
         (self.repo / 'scripts').mkdir(parents=True)
         (self.repo / 'config').mkdir()
         (self.repo / 'docs').mkdir()
-        for relative in ('scripts/collect.sh', 'config/k3.config', 'README.md', 'docs/acceptance.md'):
+        for relative in ('scripts/collect.sh', 'config/k3.config', 'config/proxy',
+                         'config/wifi-firmware.sha256', 'README.md', 'docs/acceptance.md'):
             (self.repo / relative).write_bytes((ROOT / relative).read_bytes())
-        self.lock['wifi_firmware']['sha256'] = hashlib.sha256(b'fixture').hexdigest()
-        (self.repo / 'sources.lock.json').write_text(json.dumps(self.lock))
+        digest = hashlib.sha256(b'fixture').hexdigest() + '\n'
+        (self.repo / 'config/wifi-firmware.sha256').write_text(digest)
 
     def save_metadata(self):
+        import json
         (self.target / 'profiles.json').write_text(json.dumps(self.metadata))
 
     def collect(self):

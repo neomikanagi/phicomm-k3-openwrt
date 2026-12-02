@@ -1,33 +1,53 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# First boot only; never invent a WAN configuration, country code or shared Wi-Fi password.
-# Wi-Fi stays on official defaults (interface disabled). hostapd reuses brcmfmac's primary
-# interface by itself, and radios may not have registered yet when this script runs.
-
-# /etc/config is preserved by normal sysupgrade. Do not disable the owner's
-# configured proxy again on a subsequent keep-settings upgrade.
+# First boot only. Do not invent a WAN, a country code or a Wi-Fi password.
+# Wi-Fi stays on the official default (radio disabled). Radios may not have
+# registered yet, and hostapd reuses brcmfmac's primary interface by itself.
+# A sysupgrade keeps /etc/config; this script deletes itself after success.
 [ "$(uci -q get k3.settings.initialized)" = 1 ] && exit 0
 
 uci set system.@system[0].hostname='K3-OpenWrt'
+uci set system.@system[0].timezone='JST-9'
+uci set system.@system[0].zonename='Asia/Tokyo'
+uci -q get system.ntp >/dev/null || uci set system.ntp=timeserver
+uci -q delete system.ntp.server
+uci add_list system.ntp.server='162.159.200.123'
+uci add_list system.ntp.server='216.239.35.0'
+uci add_list system.ntp.server='ntp.nict.jp'
+uci set system.ntp.enabled='1'
+uci set system.ntp.enable_server='1'
+uci set luci.main.lang='zh_cn'
 uci commit system
+uci commit luci
 
-# Keep DHCP/DNS working in official mode until AdGuard's authenticated wizard is complete.
-uci set adguardhome.config.work_dir='/tmp/adguardhome'
-uci set adguardhome.config.gc='50'
-uci set adguardhome.config.maxprocs='2'
-# The pinned init script passes this integer directly to GOMEMLIMIT: bytes,
-# despite its UCI comment saying MB. 100 would mean 100 bytes and cause GC thrashing.
-uci set adguardhome.config.memlimit='104857600'
-uci commit adguardhome
-/etc/init.d/adguardhome disable
+uci set dhcp.@dnsmasq[0].cachesize='10000'
+uci commit dhcp
 
-# No proxy without the owner's node. Avoid the stock example node being used accidentally.
-[ -s /etc/config/passwall2 ] || cp /usr/share/passwall2/0_default_config /etc/config/passwall2
-uci set passwall2.@global[0].enabled='0'
-uci set passwall2.@global[0].dns_redirect='0'
-uci set passwall2.@global[0].acl_enable='0'
-uci set passwall2.@global_forwarding[0].prefer_nft='1'
-uci commit passwall2
+# No proxy until the owner adds a node. Do not start a stock example node.
+if [ -x /etc/init.d/passwall2 ]; then
+    [ -s /etc/config/passwall2 ] || cp /usr/share/passwall2/0_default_config /etc/config/passwall2
+    uci set passwall2.@global[0].enabled='0'
+    uci set passwall2.@global[0].dns_redirect='0'
+    uci set passwall2.@global[0].acl_enable='0'
+    uci set passwall2.@global_forwarding[0].prefer_nft='1'
+    uci commit passwall2
+fi
+if [ -x /etc/init.d/homeproxy ]; then
+    uci -q set homeproxy.config.enabled='0'
+    uci commit homeproxy
+    /etc/init.d/homeproxy disable
+fi
+
+# PassWall2 image only. Keep the wizard's files on tmpfs; NAND is small.
+# memlimit is bytes. The init script's comment says MB, which is wrong.
+if [ -x /etc/init.d/adguardhome ]; then
+    uci set adguardhome.config.work_dir='/tmp/adguardhome'
+    uci set adguardhome.config.gc='50'
+    uci set adguardhome.config.maxprocs='2'
+    uci set adguardhome.config.memlimit='104857600'
+    uci commit adguardhome
+    /etc/init.d/adguardhome disable
+fi
 
 touch /etc/config/k3
 uci set k3.settings='k3'

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Read-only diagnostics; no passwords, node URLs, client lists or configuration dumps.
+# Read-only diagnostics. No passwords, node URLs or configuration dumps.
 printf '\n== Board ==\n'
 ubus call system board
 printf '\n== Wireless firmware ==\n'
@@ -17,10 +17,16 @@ ip -br link
 printf '\n== Memory and flash ==\n'
 free -m
 df -h /overlay /tmp
-printf '\n== DNS topology ==\n'
-k3-adguard status
+printf '\n== DNS ==\n'
+if [ -x /usr/sbin/series-adguard ]; then
+    series-adguard status
+fi
 printf '\n== Services ==\n'
 /etc/init.d/dnsmasq status
-/etc/init.d/passwall2 status
+if [ -x /etc/init.d/passwall2 ]; then
+    /etc/init.d/passwall2 status
+elif [ -x /etc/init.d/homeproxy ]; then
+    /etc/init.d/homeproxy status
+fi
 printf '\n== Ordinary DNS ==\n'
 dig +time=3 +tries=1 @127.0.0.1 openwrt.org A +short
