@@ -51,6 +51,8 @@ EOF
     ./scripts/feeds install -a
     if [[ $PROXY == homeproxy ]]; then
         series_add_homeproxy "$BUILD"
+    else
+        series_passwall_newest_go "$BUILD"
     fi
     # Only now: feeds rewrite an existing .config and drop symbols of feed
     # packages that are not installed yet (all of LuCI, sing-box, PassWall2).
