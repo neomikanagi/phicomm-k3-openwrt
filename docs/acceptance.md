@@ -9,5 +9,5 @@
 | 双频 | 2.4G 和 5G 能开、能连，重启后仍正常；`dmesg` 显示固件 `10.10.122.303` |
 | 长稳 | 72 小时无无线崩溃、OOM、意外重启 |
 | SIM / 手机共享 | 手头的棒子、安卓 USB 共享、iPhone 热点能上网，重插后恢复 |
-| 代理 | 直连、代理 TCP/UDP、节点失效、停用后恢复都正常 |
-| AdGuard | 仅 `passwall2` 镜像：`series-adguard enable` 后客户端重新获取 IP 仍能解析，disable 后恢复 |
+| 代理 | HomeProxy、PassWall2 分别单独启用，测试直连、代理 TCP/UDP、节点失效、停用后恢复 |
+| AdGuard | 两种代理分别配合 `series-adguard enable`，客户端重新获取 IP 仍能解析、命中过滤规则，disable 后恢复 |

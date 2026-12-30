@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "0 2 1 * *"
   push:
-    branches: [main, passwall2]
+    branches: [main]
     paths:
       - '.github/workflows/**'
       - 'config/**'
@@ -61,11 +61,9 @@ jobs:
       - name: Record the resolved version
         run: |
           read -r TAG COMMIT < "$BUILD/.series-openwrt"
-          PROXY=$(tr -d '[:space:]' < config/proxy)
           echo "OPENWRT_TAG=$TAG" >> "$GITHUB_ENV"
           echo "OPENWRT_SHA=$COMMIT" >> "$GITHUB_ENV"
-          echo "PROXY=$PROXY" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=k3-${PROXY}-${TAG}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=k3-main-${TAG}" >> "$GITHUB_ENV"
       - name: Download package sources
         run: make -C "$BUILD" download -j8
       - name: Compile
@@ -90,11 +88,11 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: K3 ${{ env.PROXY }} ${{ env.OPENWRT_TAG }}
+          name: K3 OpenWrt ${{ env.OPENWRT_TAG }}
           files: dist/*
           make_latest: ${{ github.ref_name == 'main' }}
           body: |
-            OpenWrt `${{ env.OPENWRT_TAG }}` (`${{ env.OPENWRT_SHA }}`) for Phicomm K3. Proxy: `${{ env.PROXY }}`.
+            OpenWrt `${{ env.OPENWRT_TAG }}` (`${{ env.OPENWRT_SHA }}`) for Phicomm K3. Includes HomeProxy (sing-box), PassWall2 (Xray) and AdGuard Home.
 
             Hardware has not been tested. Not for K3C. Flash `k3-openwrt-*-squashfs.trx` from LuCI → System → Backup / Flash Firmware. Do not use Attended Sysupgrade.
 

@@ -8,22 +8,13 @@ BUILD=${1:?Usage: prepare.sh /absolute/build/directory}
 # shellcheck source-path=SCRIPTDIR source=series-lib.sh
 . "$ROOT/scripts/series-lib.sh"
 
-PROXY=$(tr -d '[:space:]' < "$ROOT/config/proxy")
-case $PROXY in
-    passwall2) ;;
-    homeproxy) ;;
-    *) echo "config/proxy must be passwall2 or homeproxy" >&2; exit 1 ;;
-esac
-
 TAG=$(series_latest_tag https://github.com/openwrt/openwrt.git "$SERIES_LINE")
 [[ -n $TAG ]] || { echo "No official ${SERIES_LINE:-stable} tag" >&2; exit 1; }
 COMMIT=$(series_clone https://github.com/openwrt/openwrt.git "$TAG" "$BUILD")
 printf '%s %s\n' "$TAG" "$COMMIT" > "$BUILD/.series-openwrt"
 echo "OpenWrt $TAG $COMMIT"
 
-if [[ $PROXY == passwall2 ]]; then
-    "$ROOT/scripts/passwall2-feeds.sh" "$BUILD"
-fi
+"$ROOT/scripts/passwall2-feeds.sh" "$BUILD"
 
 SHA=$(tr -d '[:space:]' < "$ROOT/config/wifi-firmware.sha256")
 blob_dir=$BUILD/k3-vendor-firmware
@@ -40,7 +31,8 @@ cat > "$BUILD/files/etc/k3-sources.json" <<EOF
 {
   "openwrt_tag": "$TAG",
   "openwrt_commit": "$COMMIT",
-  "proxy": "$PROXY",
+  "proxy": "homeproxy + passwall2",
+  "dns": "adguardhome",
   "wifi_firmware_sha256": "$SHA"
 }
 EOF
@@ -49,11 +41,8 @@ EOF
     cd "$BUILD"
     ./scripts/feeds update -a
     ./scripts/feeds install -a
-    if [[ $PROXY == homeproxy ]]; then
-        series_add_homeproxy "$BUILD"
-    else
-        series_passwall_newest_go "$BUILD"
-    fi
+    series_add_homeproxy "$BUILD"
+    series_passwall_newest_go "$BUILD"
     # Only now: feeds rewrite an existing .config and drop symbols of feed
     # packages that are not installed yet (all of LuCI, sing-box, PassWall2).
     cp "$ROOT/config/k3.config" .config
@@ -61,4 +50,4 @@ EOF
     make defconfig
     "$ROOT/scripts/validate-config.sh" .config
 )
-echo "Prepared $BUILD ($PROXY, $TAG)"
+echo "Prepared $BUILD ($TAG)"

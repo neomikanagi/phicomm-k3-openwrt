@@ -8,7 +8,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = re.findall(r'^CONFIG_PACKAGE_([^_=]+)=y$', (ROOT / 'config/k3.config').read_text(), re.M)
-PROXY = (ROOT / 'config/proxy').read_text().strip()
 
 
 class CollectionTests(unittest.TestCase):
@@ -43,14 +42,11 @@ class CollectionTests(unittest.TestCase):
         relatives = [
             'usr/sbin/k3-check', 'usr/sbin/usbmuxd', 'etc/uci-defaults/99-k3',
             'etc/k3-sources.json', 'lib/firmware/brcm/brcmfmac4366c-pcie.bin',
+            'usr/bin/AdGuardHome', 'usr/bin/xray', 'usr/sbin/series-adguard',
+            'usr/share/openwrt-series/adguard-config.lua', 'usr/bin/sing-box',
+            'etc/config/homeproxy', 'usr/share/passwall2/0_default_config',
         ]
-        if PROXY == 'passwall2':
-            relatives += [
-                'usr/bin/AdGuardHome', 'usr/bin/xray', 'usr/sbin/series-adguard',
-                'usr/share/openwrt-series/adguard-config.lua',
-            ]
-        else:
-            relatives.append('usr/bin/sing-box')
+        self.rootfs = rootfs
         for relative in relatives:
             path = rootfs / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,7 +61,7 @@ class CollectionTests(unittest.TestCase):
         (self.repo / 'scripts').mkdir(parents=True)
         (self.repo / 'config').mkdir()
         (self.repo / 'docs').mkdir()
-        for relative in ('scripts/collect.sh', 'config/k3.config', 'config/proxy',
+        for relative in ('scripts/collect.sh', 'config/k3.config',
                          'config/wifi-firmware.sha256', 'README.md', 'docs/acceptance.md'):
             (self.repo / relative).write_bytes((ROOT / relative).read_bytes())
         digest = hashlib.sha256(b'fixture').hexdigest() + '\n'
@@ -96,6 +92,14 @@ class CollectionTests(unittest.TestCase):
     def test_missing_required_package_is_not_collected(self):
         self.manifest.write_text('xray-core - 1\n')
         self.assertNotEqual(self.collect().returncode, 0)
+
+    def test_each_proxy_and_dns_binary_is_required(self):
+        for binary in ('sing-box', 'xray', 'AdGuardHome'):
+            with self.subTest(binary=binary):
+                path = self.rootfs / 'usr/bin' / binary
+                path.unlink()
+                self.assertNotEqual(self.collect().returncode, 0)
+                path.write_text('fixture')
 
     def test_stock_wifi_firmware_is_not_collected(self):
         self.blob.write_text('stock linux-firmware blob')

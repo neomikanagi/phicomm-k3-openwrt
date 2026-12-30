@@ -3,7 +3,6 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 BUILD=${1:?Usage: collect.sh build-dir output-dir}
 OUT=${2:?}
-PROXY=$(tr -d '[:space:]' < "$ROOT/config/proxy")
 TAG=$(awk 'NR==1 {print $1}' "$BUILD/.series-openwrt")
 VERSION=${TAG#v}
 SHA=$(tr -d '[:space:]' < "$ROOT/config/wifi-firmware.sha256")
@@ -29,11 +28,8 @@ roots=("$BUILD"/build_dir/target-*/root-bcm53xx)
 [[ ${#roots[@]} = 1 ]]
 rootfs=${roots[0]}
 paths=(usr/sbin/k3-check usr/sbin/usbmuxd etc/uci-defaults/99-k3 etc/k3-sources.json)
-if [[ $PROXY == passwall2 ]]; then
-    paths+=(usr/bin/AdGuardHome usr/bin/xray usr/sbin/series-adguard usr/share/openwrt-series/adguard-config.lua)
-else
-    paths+=(usr/bin/sing-box)
-fi
+paths+=(usr/bin/sing-box etc/config/homeproxy usr/bin/xray usr/share/passwall2/0_default_config
+        usr/bin/AdGuardHome usr/sbin/series-adguard usr/share/openwrt-series/adguard-config.lua)
 for path in "${paths[@]}"; do
     [[ -s "$rootfs/$path" ]] || { echo "Missing from rootfs: $path" >&2; exit 1; }
 done

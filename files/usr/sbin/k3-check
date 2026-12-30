@@ -25,7 +25,8 @@ printf '\n== Services ==\n'
 /etc/init.d/dnsmasq status
 if [ -x /etc/init.d/passwall2 ]; then
     /etc/init.d/passwall2 status
-elif [ -x /etc/init.d/homeproxy ]; then
+fi
+if [ -x /etc/init.d/homeproxy ]; then
     /etc/init.d/homeproxy status
 fi
 printf '\n== Ordinary DNS ==\n'

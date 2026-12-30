@@ -19,8 +19,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("series_latest_tag", prepare)
         self.assertNotIn("sources.lock.json", prepare)
         self.assertFalse((ROOT / "sources.lock.json").exists())
-        proxy = (ROOT / "config/proxy").read_text().strip()
-        self.assertIn(proxy, ("homeproxy", "passwall2"))
+        self.assertLess(prepare.index('passwall2-feeds.sh'), prepare.index('./scripts/feeds update -a'))
+        self.assertIn('series_passwall_newest_go "$BUILD"', prepare)
         self.assertRegex((ROOT / "config/wifi-firmware.sha256").read_text().strip(), r"^[a-f0-9]{64}$")
 
     def test_latest_tag_picks_a_new_series_skips_rc_and_honours_a_hold(self):
@@ -77,7 +77,6 @@ class RepositoryTests(unittest.TestCase):
 
     def test_required_config_and_negative_cases(self):
         config = (ROOT / "config/k3.config").read_text()
-        proxy = (ROOT / "config/proxy").read_text().strip()
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config"
             def check(text):
@@ -89,17 +88,12 @@ class RepositoryTests(unittest.TestCase):
             self.assertNotEqual(check(config + "CONFIG_PACKAGE_dnsmasq=y\n"), 0)
             self.assertNotEqual(check(config + "CONFIG_PACKAGE_ttyd=y\n"), 0)
             self.assertNotEqual(check(config + "CONFIG_TARGET_bcm53xx_generic_DEVICE_asus_rt-ac88u=y\n"), 0)
-            if proxy == "homeproxy":
-                self.assertIn("CONFIG_PACKAGE_luci-app-homeproxy=y\n", config)
-                self.assertIn("CONFIG_PACKAGE_sing-box=y\n", config)
-                self.assertNotIn("CONFIG_PACKAGE_adguardhome=y\n", config)
-                self.assertNotEqual(check(config + "CONFIG_PACKAGE_luci-app-passwall2=y\n"), 0)
-            else:
-                self.assertIn("CONFIG_PACKAGE_luci-app-passwall2=y\n", config)
-                self.assertIn("CONFIG_PACKAGE_adguardhome=y\n", config)
-                self.assertIn("CONFIG_PACKAGE_xray-core=y\n", config)
-                self.assertNotIn("CONFIG_PACKAGE_sing-box=y\n", config)
-                self.assertNotEqual(check(config + "CONFIG_PACKAGE_luci-app-homeproxy=y\n"), 0)
+            for package in ('luci-app-homeproxy', 'sing-box', 'ip-full', 'kmod-tun',
+                            'luci-app-passwall2', 'xray-core', 'adguardhome', 'lyaml', 'bind-dig'):
+                line = f'CONFIG_PACKAGE_{package}=y\n'
+                self.assertIn(line, config)
+                self.assertNotEqual(check(config.replace(line, '')), 0)
+            self.assertNotEqual(check(config + 'CONFIG_PACKAGE_luci-app-passwall2_Iptables_Transparent_Proxy=y\n'), 0)
 
     def test_usb_uplink_drivers_are_selected(self):
         config = (ROOT / "config/k3.config").read_text()
